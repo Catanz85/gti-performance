@@ -35,3 +35,9 @@ def build_summary():
             "status": "unavailable",
             "error": "Database operation failed",
         }), 503
+
+
+@performance.get("/health")
+def health():
+    """Return application availability without database access."""
+    return jsonify({"status": "ok"}), 200
