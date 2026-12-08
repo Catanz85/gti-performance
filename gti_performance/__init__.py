@@ -16,7 +16,7 @@ def create_app(config_name=None):
 
     app = Flask(__name__)
 
-    # Configuration must precede extension initialization.
+    # Load configuration before initializing extensions.
     load_configuration(app, selected_config)
 
     os.makedirs(app.instance_path, exist_ok=True)
