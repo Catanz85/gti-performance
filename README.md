@@ -8,19 +8,25 @@ on managing MK3 Volkswagen GTI VR6 performance build data.
 The initial reference vehicle is a 1996 MK3 GTI with a
 2.8-liter 12-valve AAA VR6 engine.
 
-This project demonstrates greenfield application development,
-configuration management, SQLAlchemy modeling, database
-migrations, blueprint registration, and runtime verification.
+The current application implements an application factory,
+environment-driven configuration, SQLAlchemy modeling,
+database migrations, persistent storage, and a build-summary
+endpoint.
+
+The planned capstone will extend this foundation to support
+user-owned performance builds. Authentication and full CRUD
+operations have not yet been implemented.
 
 ## Technology Stack
 
-- Python 3.13.5
+- Python 3.13.5 (Python 3.10 or newer required)
 - Flask
 - Flask-SQLAlchemy
 - Flask-Migrate
 - Alembic
 - SQLite
 - python-dotenv
+- PyJWT (installed for future authentication functionality)
 - Git
 
 ## Project Architecture
@@ -37,30 +43,66 @@ migrations, blueprint registration, and runtime verification.
 
 ## Installation
 
-From the project directory:
+Clone the repository and enter the project directory:
 
-    python3 -m venv .venv
-    source .venv/bin/activate
-    python -m pip install -r requirements.txt
+```bash
+git clone https://github.com/Catanz85/gti-performance.git
+cd gti-performance
+```
+
+Create and activate an isolated Python environment:
+
+```bash
+python3 -m venv .venv
+source .venv/bin/activate
+```
+
+Install the pinned dependencies:
+
+```bash
+python -m pip install -r requirements.txt
+python -m pip check
+```
+
+Complete the environment configuration below before running
+migration or application startup commands.
 
 ## Environment Configuration
 
-Create a local environment file:
+Create a private local environment file from the safe template:
 
-    cp .env.example .env
+```bash
+cp .env.example .env
+```
 
-Replace the example secret with a randomly generated value.
+Generate independent random secrets for SECRET_KEY and
+JWT_SECRET. The following command can be run separately
+for each secret:
 
-The environment variables are:
+```bash
+python -c "import secrets; print(secrets.token_hex(32))"
+```
 
-- APP_CONFIG
-- SECRET_KEY
-- DEV_DATABASE_URI
-- TEST_DATABASE_URI
-- APP_PORT
+Insert the generated values into the local .env file.
+Do not publish or commit these values.
 
-The real .env file is ignored by Git.
-No real secret values are committed.
+| Variable | Purpose |
+|---|---|
+| APP_CONFIG | Selects development, testing, or production |
+| SECRET_KEY | Private Flask application secret |
+| JWT_SECRET | Private secret reserved for future JWT functionality |
+| DATABASE_URL | Environment-controlled SQLAlchemy database URI |
+| TEST_DATABASE_URI | Optional explicit testing database override |
+| APP_PORT | Local application port, default 5060 |
+
+The .env.example file contains safe placeholders and local
+SQLite URI examples.
+
+The real .env file is excluded from Git. Local secrets
+must never be included in source code or engineering evidence.
+
+A SQLite URI such as sqlite:///dev.db resolves relative to
+the Flask application instance directory.
 
 ## Application Factory
 
@@ -80,29 +122,44 @@ variables produce explicit errors.
 
 ## Configuration Environments
 
-Development:
+The application provides three configuration classes.
 
-- Debug enabled
-- Testing disabled
-- Development SQLite database
+| Configuration | Debug | Testing | Database selection |
+|---|---|---|---|
+| DevelopmentConfig | True | False | DATABASE_URL, otherwise sqlite:///dev.db |
+| TestingConfig | False | True | TEST_DATABASE_URI when provided, otherwise required DATABASE_URL |
+| ProductionConfig | False | False | Required DATABASE_URL |
 
-Testing:
+Both SECRET_KEY and JWT_SECRET are required in all environments.
 
-- Debug disabled
-- Testing enabled
-- Separate testing SQLite database
+Development uses sqlite:///dev.db only when DATABASE_URL
+is absent or empty.
 
-Select development configuration:
+Testing supports an explicit database override to preserve
+database isolation. Tests should always use an isolated
+database configuration.
 
-    export APP_CONFIG=development
+Testing and production do not silently adopt the development
+fallback.
 
-Select testing configuration:
+The factory loads environment variables before creating the
+selected configuration instance. Configuration is applied
+before database extensions are initialized.
 
-    export APP_CONFIG=testing
+Select a configuration explicitly:
 
-The testing configuration is verified through factory creation.
-Its database must be migrated separately before database-backed
-operations can be performed.
+```python
+create_app("development")
+create_app("testing")
+create_app("production")
+```
+
+Unknown configuration names and missing required environment
+variables cause explicit failures.
+
+ProductionConfig provides configuration selection only.
+It does not imply that the application is deployed or
+production-ready.
 
 ## Database Model
 
@@ -124,37 +181,67 @@ displacement, horsepower, and torque values.
 
 ## Database Migrations
 
-The initial migration was generated using:
+The existing database schema is managed using Flask-Migrate
+and Alembic.
 
-    python -m flask --app run db init
-    python -m flask --app run db migrate -m "Create MK3 VR6 performance builds table"
+The repository already contains the initial migration.
+Do not initialize a second migration directory.
 
-For a fresh checkout, use the existing committed migration:
+After installing dependencies and configuring .env, prepare
+the local development database:
 
-    python -m flask --app run db upgrade
+```bash
+export APP_CONFIG=development
+python -m flask --app run db upgrade
+```
 
-Inspect migration state:
+Verify the applied migration:
 
-    python -m flask --app run db current
-    python -m flask --app run db heads
-    python -m flask --app run db history
-    python -m flask --app run db check
+```bash
+python -m flask --app run db current
+python -m flask --app run db heads
+python -m flask --app run db check
+```
 
 Initial migration revision:
 
     db94bf7635a5
 
+For a fresh checkout, use the committed migration rather
+than generating a duplicate migration.
+
 Database tables are created through migrations rather than
 manual table creation or db.create_all().
 
+Local SQLite files are excluded from version control.
+A fresh migrated database does not contain the original
+developer's reference build records.
+
 ## Application Startup
 
-    export APP_CONFIG=development
-    python run.py
+After completing installation, environment configuration,
+and database migration preparation:
+
+```bash
+export APP_CONFIG=development
+python run.py
+```
 
 Default local address:
 
     http://127.0.0.1:5060
+
+The port can be changed through APP_PORT in the environment.
+
+For a local verification run without the interactive debugger
+or automatic reloader, use:
+
+```bash
+python -m flask --app 'gti_performance:create_app("development")' run --host 127.0.0.1 --port 5060 --no-reload --no-debugger
+```
+
+Stop the development server with Ctrl+C when verification
+is complete.
 
 ## Endpoint Verification
 
@@ -216,23 +303,29 @@ not a production benchmark.
 
 ## Known Limitations
 
-This is intentionally a small development application.
+The current application is intentionally limited to its
+verified foundation.
 
-The project does not implement:
+The project does not yet implement:
 
-- Authentication or JWTs
-- Multiple services
-- Gateway architecture
+- User registration or login
+- Password hashing
+- JWT issuance or authentication enforcement
+- Authorization or user-owned build access
+- Full CRUD endpoints
 - Relationships or foreign keys
-- Advanced CRUD workflows
 - Async processing
 - Caching or rate limiting
 - External API integrations
-- Automated test suites
+- A complete automated application test suite
 - Production deployment infrastructure
 
-SQLite does not enforce VARCHAR length limits solely
-through the declared column type. Additional input validation
-would be appropriate if write endpoints were introduced.
+PyJWT and environment-controlled JWT_SECRET configuration
+are available, but authentication behavior is not implemented.
 
-These larger features are outside the current lesson scope.
+SQLite does not enforce VARCHAR length limits solely through
+the declared column type. Additional input validation will
+be appropriate when write endpoints are introduced.
+
+Existing engineering verification results describe the
+application state at the time those checks were executed.
