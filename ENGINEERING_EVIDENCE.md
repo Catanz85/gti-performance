@@ -188,3 +188,23 @@ ck_positive_displacement | displacement_liters > 0
 ck_positive_horsepower | horsepower > 0
 ck_positive_torque | torque_lb_ft > 0
 ```
+
+## Engineering Evidence Interpretation
+
+Recorded verification results describe the application state at the
+time each check was executed. Historical results should not be treated
+as proof that subsequent changes remain correct without re-verification.
+
+Observed results, expected behavior, and implementation limitations
+should be distinguished so that readers can accurately evaluate the
+strength and scope of the evidence.
+
+## Engineering Milestone Recording
+
+Each engineering milestone should identify the completed objective,
+the verification performed, the observed outcome, and any remaining
+limitations.
+
+A milestone should be recorded as verified only after its applicable
+acceptance checks have been executed successfully. Unverified or
+partially completed work should be identified explicitly.
