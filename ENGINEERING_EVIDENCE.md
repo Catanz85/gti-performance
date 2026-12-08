@@ -188,3 +188,13 @@ ck_positive_displacement | displacement_liters > 0
 ck_positive_horsepower | horsepower > 0
 ck_positive_torque | torque_lb_ft > 0
 ```
+
+## Engineering Evidence Interpretation
+
+Recorded verification results describe the application state at the
+time each check was executed. Historical results should not be treated
+as proof that subsequent changes remain correct without re-verification.
+
+Observed results, expected behavior, and implementation limitations
+should be distinguished so that readers can accurately evaluate the
+strength and scope of the evidence.
