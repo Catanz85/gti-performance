@@ -198,3 +198,13 @@ as proof that subsequent changes remain correct without re-verification.
 Observed results, expected behavior, and implementation limitations
 should be distinguished so that readers can accurately evaluate the
 strength and scope of the evidence.
+
+## Engineering Milestone Recording
+
+Each engineering milestone should identify the completed objective,
+the verification performed, the observed outcome, and any remaining
+limitations.
+
+A milestone should be recorded as verified only after its applicable
+acceptance checks have been executed successfully. Unverified or
+partially completed work should be identified explicitly.
