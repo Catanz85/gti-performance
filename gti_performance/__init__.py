@@ -30,6 +30,7 @@ def create_app(config_name=None):
 
     # Import the model so migration metadata recognizes it.
     from .builds import PerformanceBuild
+    from .users import User
 
     migrate.init_app(app, db)
 
