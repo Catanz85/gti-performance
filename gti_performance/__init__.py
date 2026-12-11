@@ -42,4 +42,19 @@ def create_app(config_name=None):
     from .auth import auth
     app.register_blueprint(auth)
 
+    # JWT issuance configuration.
+    # Secrets are supplied externally and are never stored in source.
+    app.config.setdefault(
+        "JWT_SECRET_KEY",
+        os.environ.get("JWT_SECRET_KEY"),
+    )
+
+    app.config.setdefault(
+        "JWT_ACCESS_TOKEN_EXPIRES_SECONDS",
+        os.environ.get(
+            "JWT_ACCESS_TOKEN_EXPIRES_SECONDS",
+            "3600",
+        ),
+    )
+
     return app

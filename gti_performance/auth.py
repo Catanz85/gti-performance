@@ -161,3 +161,113 @@ def register_user():
         )
 
     return jsonify(public_user), 201
+
+
+@auth.post("/users/login")
+def login_user():
+    """Verify credentials and issue a short-lived access token."""
+    from datetime import datetime, timedelta, timezone
+
+    import jwt
+    from flask import current_app, jsonify, request
+    from sqlalchemy import select
+    from werkzeug.security import check_password_hash
+
+    from .extensions import db
+    from .users import User
+
+    def invalid_input():
+        return jsonify(
+            code="invalid_input",
+            message="A valid email and password are required.",
+        ), 400
+
+    def invalid_credentials():
+        return jsonify(
+            code="invalid_credentials",
+            message="Invalid email or password.",
+        ), 401
+
+    if not request.is_json:
+        return invalid_input()
+
+    payload = request.get_json(silent=True)
+
+    if not isinstance(payload, dict):
+        return invalid_input()
+
+    if set(payload) != {"email", "password"}:
+        return invalid_input()
+
+    email = payload["email"]
+    password = payload["password"]
+
+    if not isinstance(email, str):
+        return invalid_input()
+
+    if not isinstance(password, str):
+        return invalid_input()
+
+    email = email.strip().lower()
+
+    if not email or len(email) > 254:
+        return invalid_input()
+
+    if not password or len(password) > 128:
+        return invalid_input()
+
+    user = db.session.execute(
+        select(User).where(User.email == email)
+    ).scalar_one_or_none()
+
+    if user is None:
+        return invalid_credentials()
+
+    if not check_password_hash(user.password_hash, password):
+        return invalid_credentials()
+
+    # Signing configuration is read only after credentials verify.
+    signing_secret = current_app.config.get("JWT_SECRET_KEY")
+    configured_lifetime = current_app.config.get(
+        "JWT_ACCESS_TOKEN_EXPIRES_SECONDS"
+    )
+
+    if (
+        not isinstance(signing_secret, str)
+        or len(signing_secret.encode("utf-8")) < 32
+    ):
+        return jsonify(
+            code="authentication_unavailable",
+            message="Authentication is temporarily unavailable.",
+        ), 503
+
+    try:
+        lifetime_seconds = int(configured_lifetime)
+
+        if isinstance(configured_lifetime, bool):
+            raise ValueError
+
+        if lifetime_seconds <= 0:
+            raise ValueError
+
+        expiration = datetime.now(timezone.utc) + timedelta(
+            seconds=lifetime_seconds
+        )
+    except (TypeError, ValueError, OverflowError):
+        return jsonify(
+            code="authentication_unavailable",
+            message="Authentication is temporarily unavailable.",
+        ), 503
+
+    claims = {
+        "sub": str(user.id),
+        "exp": expiration,
+    }
+
+    access_token = jwt.encode(
+        claims,
+        signing_secret,
+        algorithm="HS256",
+    )
+
+    return jsonify(access_token=access_token), 200
