@@ -366,3 +366,165 @@ def require_auth(view):
         return view(*args, **kwargs)
 
     return wrapped
+
+
+def _profile_response(user):
+    """Serialize only the public fields of a User."""
+    from datetime import timezone
+    from flask import jsonify
+
+    created_at = user.created_at
+
+    if created_at.tzinfo is None:
+        created_at = created_at.replace(
+            tzinfo=timezone.utc
+        )
+    else:
+        created_at = created_at.astimezone(
+            timezone.utc
+        )
+
+    return jsonify(
+        id=user.id,
+        email=user.email,
+        created_at=created_at.isoformat().replace(
+            "+00:00", "Z"
+        ),
+    ), 200
+
+
+def _profile_invalid_input(message):
+    """Preserve the existing two-field validation contract."""
+    from flask import jsonify
+
+    return jsonify(
+        code="invalid_input",
+        message=message,
+    ), 400
+
+
+def _profile_duplicate_email():
+    """Preserve the registration email-conflict contract."""
+    from flask import jsonify
+
+    return jsonify(
+        code="duplicate_email",
+        message="An account with this email already exists.",
+    ), 409
+
+
+def _profile_missing_user():
+    """Reject an identity that no longer resolves to a User."""
+    from flask import jsonify
+
+    return jsonify(
+        code="invalid_token",
+        message="Authentication required.",
+    ), 401
+
+
+@auth.get("/users/me")
+@require_auth
+def get_profile():
+    """Return the authenticated caller's public profile."""
+    from flask import g, request
+
+    from .extensions import db
+    from .users import User
+
+    if request.args or request.get_data(cache=True):
+        return _profile_invalid_input(
+            "Profile reads do not accept query parameters or a request body."
+        )
+
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return _profile_missing_user()
+
+    return _profile_response(user)
+
+
+@auth.patch("/users/me")
+@require_auth
+def update_profile():
+    """Update only the authenticated caller's email address."""
+    from flask import g, jsonify, request
+    from sqlalchemy import select
+    from sqlalchemy.exc import IntegrityError, SQLAlchemyError
+
+    from .extensions import db
+    from .users import User
+
+    if request.args:
+        return _profile_invalid_input(
+            "Profile updates do not accept query parameters."
+        )
+
+    if not request.is_json:
+        return _profile_invalid_input(
+            "A JSON object containing only email is required."
+        )
+
+    payload = request.get_json(silent=True)
+
+    if (
+        not isinstance(payload, dict)
+        or set(payload) != {"email"}
+    ):
+        return _profile_invalid_input(
+            "A JSON object containing only email is required."
+        )
+
+    email = payload["email"]
+
+    if not isinstance(email, str):
+        return _profile_invalid_input(
+            "Email must be a string."
+        )
+
+    email = email.strip().lower()
+
+    if (
+        not email
+        or len(email) > EMAIL_MAX_LENGTH
+        or EMAIL_PATTERN.fullmatch(email) is None
+    ):
+        return _profile_invalid_input(
+            "Email must be a valid address of at most 254 characters."
+        )
+
+    user = db.session.get(User, g.user_id)
+
+    if user is None:
+        return _profile_missing_user()
+
+    if email == user.email:
+        return _profile_response(user)
+
+    existing_user = db.session.execute(
+        select(User).where(
+            User.email == email,
+            User.id != g.user_id,
+        )
+    ).scalar_one_or_none()
+
+    if existing_user is not None:
+        return _profile_duplicate_email()
+
+    try:
+        user.email = email
+        db.session.commit()
+
+    except IntegrityError:
+        db.session.rollback()
+        return _profile_duplicate_email()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+        return jsonify(
+            code="database_error",
+            message="Unable to update profile.",
+        ), 500
+
+    return _profile_response(user)
