@@ -271,3 +271,92 @@ def login_user():
     )
 
     return jsonify(access_token=access_token), 200
+
+
+def require_auth(view):
+    """Require a valid JWT identifying an existing user."""
+    import re
+    from functools import wraps
+
+    import jwt
+    from flask import current_app, g, jsonify, request
+
+    from .extensions import db
+    from .users import User
+
+    def unauthorized():
+        return jsonify(
+            code="invalid_token",
+            message="Authentication required.",
+        ), 401
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        authorization = request.headers.get(
+            "Authorization", ""
+        )
+
+        parts = authorization.split()
+
+        if (
+            len(parts) != 2
+            or parts[0].lower() != "bearer"
+            or not parts[1]
+        ):
+            return unauthorized()
+
+        token = parts[1]
+
+        signing_secret = current_app.config.get(
+            "JWT_SECRET_KEY"
+        )
+
+        if (
+            not isinstance(signing_secret, str)
+            or len(signing_secret.encode("utf-8")) < 32
+        ):
+            return unauthorized()
+
+        try:
+            claims = jwt.decode(
+                token,
+                signing_secret,
+                algorithms=["HS256"],
+                options={"require": ["sub", "exp"]},
+            )
+
+            subject = claims["sub"]
+
+            if (
+                not isinstance(subject, str)
+                or re.fullmatch(r"[1-9][0-9]*", subject) is None
+            ):
+                return unauthorized()
+
+            # SQLite INTEGER primary keys are signed 64-bit.
+            if len(subject) > 19:
+                return unauthorized()
+
+            user_id = int(subject)
+
+            if user_id > 9223372036854775807:
+                return unauthorized()
+
+        except (
+            jwt.InvalidTokenError,
+            TypeError,
+            ValueError,
+            OverflowError,
+        ):
+            return unauthorized()
+
+        user = db.session.get(User, user_id)
+
+        if user is None:
+            return unauthorized()
+
+        g.user_id = user_id
+
+        return view(*args, **kwargs)
+
+    return wrapped

@@ -1,3 +1,4 @@
+from .auth import require_auth
 from flask import Blueprint, jsonify, current_app
 from sqlalchemy import select, func
 from sqlalchemy.exc import SQLAlchemyError
@@ -10,6 +11,7 @@ performance = Blueprint("performance", __name__)
 
 
 @performance.get("/build-summary")
+@require_auth
 def build_summary():
     try:
         build_count = db.session.scalar(
