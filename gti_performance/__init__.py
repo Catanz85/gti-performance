@@ -39,4 +39,7 @@ def create_app(config_name=None):
 
     app.register_blueprint(performance)
 
+    from .auth import auth
+    app.register_blueprint(auth)
+
     return app
