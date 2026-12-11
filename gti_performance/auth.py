@@ -342,6 +342,12 @@ def require_auth(view):
             if user_id > 9223372036854775807:
                 return unauthorized()
 
+        except jwt.ExpiredSignatureError:
+            return jsonify(
+                code="invalid_token",
+                message="Token has expired.",
+            ), 401
+
         except (
             jwt.InvalidTokenError,
             TypeError,
