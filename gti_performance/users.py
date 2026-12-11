@@ -27,3 +27,18 @@ class User(db.Model):
         nullable=False,
         server_default=db.func.current_timestamp(),
     )
+
+
+    role = db.Column(
+        db.String(16),
+        nullable=False,
+        default="user",
+        server_default="user",
+    )
+
+    __table_args__ = (
+        db.CheckConstraint(
+            "role IN ('user', 'admin')",
+            name="ck_users_role",
+        ),
+    )

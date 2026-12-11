@@ -528,3 +528,55 @@ def update_profile():
         ), 500
 
     return _profile_response(user)
+
+
+def require_admin(view):
+    """Require an authenticated caller with the current admin role."""
+    from functools import wraps
+
+    from flask import g, jsonify
+
+    from .extensions import db
+    from .users import User
+
+    @wraps(view)
+    def wrapped(*args, **kwargs):
+        user_id = getattr(g, "user_id", None)
+
+        if type(user_id) is not int:
+            return jsonify(
+                code="invalid_token",
+                message="Authentication required.",
+            ), 401
+
+        user = db.session.get(User, user_id)
+
+        if user is None:
+            return jsonify(
+                code="invalid_token",
+                message="Authentication required.",
+            ), 401
+
+        if user.role != "admin":
+            return jsonify(
+                code="forbidden",
+                message="Administrator access required.",
+            ), 403
+
+        return view(*args, **kwargs)
+
+    return wrapped
+
+
+@auth.get("/admin/status")
+@require_auth
+@require_admin
+def admin_status():
+    """Return a minimal administrator-only operational status."""
+    from flask import jsonify
+
+    return jsonify(
+        application="GTI Performance",
+        status="operational",
+        role="admin",
+    ), 200
