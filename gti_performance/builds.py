@@ -69,3 +69,8 @@ class PerformanceBuild(db.Model):
             name="ck_positive_torque",
         ),
     )
+
+    user = db.relationship(
+        "User",
+        back_populates="performance_builds",
+    )

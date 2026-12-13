@@ -28,7 +28,6 @@ class User(db.Model):
         server_default=db.func.current_timestamp(),
     )
 
-
     role = db.Column(
         db.String(16),
         nullable=False,
@@ -41,4 +40,9 @@ class User(db.Model):
             "role IN ('user', 'admin')",
             name="ck_users_role",
         ),
+    )
+
+    performance_builds = db.relationship(
+        "PerformanceBuild",
+        back_populates="user",
     )
