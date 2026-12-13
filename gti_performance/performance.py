@@ -289,3 +289,109 @@ def get_performance_build(build_id):
         ), 500
 
     return jsonify(response), 200
+
+
+@performance.patch("/performance-builds/<int:build_id>")
+@require_auth
+def update_performance_build(build_id):
+    """Partially update a performance build owned by the caller."""
+    try:
+        build = db.session.scalar(
+            select(PerformanceBuild).where(
+                PerformanceBuild.id == build_id,
+                PerformanceBuild.user_id == g.user_id,
+            )
+        )
+
+        if build is None:
+            return jsonify(
+                code="build_not_found",
+                message="Performance build not found.",
+            ), 404
+
+        if not request.is_json:
+            return _build_invalid_input(
+                "Request body must be a JSON object."
+            )
+
+        payload = request.get_json(silent=True)
+
+        if not isinstance(payload, dict) or not payload:
+            return _build_invalid_input(
+                "Request must contain at least one mutable build field."
+            )
+
+        if not set(payload).issubset(_BUILD_FIELDS):
+            return _build_invalid_input(
+                "Request contains unknown or immutable build fields."
+            )
+
+        merged = {
+            field: getattr(build, field)
+            for field in _BUILD_FIELDS
+        }
+        merged.update(payload)
+
+        try:
+            validated = _validate_build_payload(merged)
+        except ValueError as exc:
+            return _build_invalid_input(str(exc))
+
+        for field in payload:
+            setattr(build, field, validated[field])
+
+        db.session.flush()
+
+        response = _serialize_performance_build(build)
+
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.error(
+            "Unable to update performance build."
+        )
+
+        return jsonify(
+            code="database_error",
+            message="Unable to update performance build.",
+        ), 500
+
+    return jsonify(response), 200
+
+
+@performance.delete("/performance-builds/<int:build_id>")
+@require_auth
+def delete_performance_build(build_id):
+    """Permanently delete a performance build owned by the caller."""
+    try:
+        build = db.session.scalar(
+            select(PerformanceBuild).where(
+                PerformanceBuild.id == build_id,
+                PerformanceBuild.user_id == g.user_id,
+            )
+        )
+
+        if build is None:
+            return jsonify(
+                code="build_not_found",
+                message="Performance build not found.",
+            ), 404
+
+        db.session.delete(build)
+        db.session.commit()
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.error(
+            "Unable to delete performance build."
+        )
+
+        return jsonify(
+            code="database_error",
+            message="Unable to delete performance build.",
+        ), 500
+
+    return "", 204
