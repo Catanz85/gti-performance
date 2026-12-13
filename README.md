@@ -361,3 +361,7 @@ docker compose --env-file ~/.gti-compose.env exec -T web flask --app gti_perform
 ```
 
 Wait for `/health`, then retrieve the same resource using the original token (or log in again if expired); confirm the same data and owner. The named `postgres_data` volume persists independently of containers. For normal shutdown use `docker compose --env-file ~/.gti-compose.env down`. Do not use `down -v` unless intentionally deleting that project's database. No hosted deployment is included.
+
+## Hosted release readiness
+
+The Docker image runs existing Alembic migrations before Gunicorn starts; a migration failure prevents startup. Use a single web instance for this release. Set APP_CONFIG to production and supply SECRET_KEY, JWT_SECRET, JWT_SECRET_KEY, DATABASE_URL and PORT externally. JWT_ACCESS_TOKEN_EXPIRES_SECONDS is optional. The host supplies PORT; APP_PORT is not used by the Docker entry command. The local Compose database variables and TEST_DATABASE_URI are not required by the hosted web service. For managed PostgreSQL use the provider hostname, the postgresql+psycopg scheme and TLS settings supplied by the provider. Configure /health as the host health-check path. Never commit credentials. The release tag is applied only after deployment verification and release approval.
