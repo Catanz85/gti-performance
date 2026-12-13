@@ -226,21 +226,85 @@ def create_performance_build():
     return jsonify(response), 201
 
 
+def _parse_build_pagination():
+    """Validate page-based collection query parameters."""
+    values = {}
+
+    for name, default in (
+        ("page", "1"),
+        ("per_page", "10"),
+    ):
+        raw = request.args.get(name, default)
+
+        if not raw or not raw.isascii() or not raw.isdecimal():
+            raise ValueError(
+                f"{name} must be a positive integer."
+            )
+
+        try:
+            value = int(raw)
+        except ValueError:
+            raise ValueError(
+                f"{name} is outside the supported integer range."
+            ) from None
+
+        if value < 1:
+            raise ValueError(
+                f"{name} must be a positive integer."
+            )
+
+        values[name] = value
+
+    if values["per_page"] > 50:
+        raise ValueError(
+            "per_page must not exceed 50."
+        )
+
+    max_page = (2**63 - 1) // 50 + 1
+
+    if values["page"] > max_page:
+        raise ValueError(
+            f"page must not exceed {max_page}."
+        )
+
+    return values["page"], values["per_page"]
+
+
 @performance.get("/performance-builds")
 @require_auth
 def list_performance_builds():
-    """Return only the authenticated caller's performance builds."""
+    """Return a bounded page of the authenticated caller's builds."""
     try:
-        builds = db.session.scalars(
-            select(PerformanceBuild).where(
-                PerformanceBuild.user_id == g.user_id
-            )
-        ).all()
+        page, per_page = _parse_build_pagination()
+    except ValueError as exc:
+        return _build_invalid_input(str(exc))
 
-        response = [
-            _serialize_performance_build(build)
-            for build in builds
-        ]
+    try:
+        owned = PerformanceBuild.user_id == g.user_id
+
+        total = db.session.scalar(
+            select(func.count(PerformanceBuild.id)).where(owned)
+        )
+
+        pages = (total + per_page - 1) // per_page
+
+        if page > pages:
+            response = []
+        else:
+            offset = (page - 1) * per_page
+
+            builds = db.session.scalars(
+                select(PerformanceBuild)
+                .where(owned)
+                .order_by(PerformanceBuild.id.asc())
+                .limit(per_page)
+                .offset(offset)
+            ).all()
+
+            response = [
+                _serialize_performance_build(build)
+                for build in builds
+            ]
 
     except SQLAlchemyError:
         db.session.rollback()
@@ -254,7 +318,15 @@ def list_performance_builds():
             message="Unable to list performance builds.",
         ), 500
 
-    return jsonify(performance_builds=response), 200
+    return jsonify(
+        performance_builds=response,
+        pagination={
+            "page": page,
+            "per_page": per_page,
+            "total": total,
+            "pages": pages,
+        },
+    ), 200
 
 
 def _validate_build_id(build_id):
