@@ -1,0 +1,34 @@
+# Allow only the build inputs; everything else is excluded by default.
+**
+!Dockerfile
+!.dockerignore
+!requirements.txt
+!gti_performance/
+!gti_performance/**
+!migrations/
+!migrations/**
+# Exclude local artifacts even inside included directories.
+**/.venv
+**/venv
+**/.env
+**/.env.*
+**/.git
+**/*.db
+**/*.db-*
+**/*.sqlite
+**/*.sqlite-*
+**/*.sqlite3
+**/*.sqlite3-*
+**/__pycache__
+**/*.py[cod]
+**/.pytest_cache
+**/.mypy_cache
+**/.ruff_cache
+**/.coverage*
+**/htmlcov
+**/tests
+**/build
+**/dist
+**/.vscode
+**/.idea
+**/.DS_Store
