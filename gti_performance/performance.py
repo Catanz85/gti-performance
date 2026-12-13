@@ -256,10 +256,25 @@ def list_performance_builds():
 
     return jsonify(performance_builds=response), 200
 
+
+def _validate_build_id(build_id):
+    """Reject resource IDs outside SQLite's integer range."""
+    if build_id < 0 or build_id > 2**63 - 1:
+        return _build_invalid_input(
+            "Resource ID is outside the supported integer range."
+        )
+
+    return None
+
+
 @performance.get("/performance-builds/<int:build_id>")
 @require_auth
 def get_performance_build(build_id):
     """Return a single performance build owned by the caller."""
+    validation_error = _validate_build_id(build_id)
+    if validation_error is not None:
+        return validation_error
+
     try:
         build = db.session.scalar(
             select(PerformanceBuild).where(
@@ -295,6 +310,10 @@ def get_performance_build(build_id):
 @require_auth
 def update_performance_build(build_id):
     """Partially update a performance build owned by the caller."""
+    validation_error = _validate_build_id(build_id)
+    if validation_error is not None:
+        return validation_error
+
     try:
         build = db.session.scalar(
             select(PerformanceBuild).where(
@@ -365,6 +384,10 @@ def update_performance_build(build_id):
 @require_auth
 def delete_performance_build(build_id):
     """Permanently delete a performance build owned by the caller."""
+    validation_error = _validate_build_id(build_id)
+    if validation_error is not None:
+        return validation_error
+
     try:
         build = db.session.scalar(
             select(PerformanceBuild).where(
