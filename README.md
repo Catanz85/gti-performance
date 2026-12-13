@@ -329,3 +329,35 @@ be appropriate when write endpoints are introduced.
 
 Existing engineering verification results describe the
 application state at the time those checks were executed.
+
+## Local Docker Compose with PostgreSQL
+
+The Compose database starts empty. Existing SQLite development and testing files are not imported, mounted, or modified. The existing application factory and Alembic migrations remain authoritative.
+
+### Environment setup
+
+Keep the existing `.env` intact. Create a separate private Compose environment file outside the repository, for example `~/.gti-compose.env`, with permissions 600. Use the variable names in `.env.example`. Set `POSTGRES_DB=gti_performance`, `POSTGRES_USER=gti_app`, a generated URL-safe password for `POSTGRES_PASSWORD`, and `DATABASE_URL=postgresql+psycopg://gti_app:<password>@db:5432/gti_performance` with the matching password (URL-encode reserved characters). Generate independent long random values for `SECRET_KEY`, `JWT_SECRET`, and `JWT_SECRET_KEY`. Set `PORT=8000`, `HOST_PORT=8000` and `JWT_ACCESS_TOKEN_EXPIRES_SECONDS=3600`. Never commit or print the private file. Ensure exported shell variables do not override these values. Use the same environment file for all commands below.
+
+### Start and migrate
+
+```sh
+docker compose --env-file ~/.gti-compose.env up -d --build --wait
+docker compose --env-file ~/.gti-compose.env exec -T web flask --app gti_performance:create_app db upgrade
+docker compose --env-file ~/.gti-compose.env ps
+docker compose --env-file ~/.gti-compose.env logs db web
+curl -fsS http://127.0.0.1:8000/health
+```
+
+PostgreSQL is reachable internally at `db:5432`; only the web port is published on loopback. Do not exercise database-backed routes until migrations succeed. Inspect service logs for readiness, and wait for `/health` to return HTTP 200 before running HTTP checks.
+
+### HTTP and persistence verification
+
+Against the published web port, register a synthetic user with `POST /users`, log in with `POST /users/login`, and use the returned bearer token to create a build with `POST /performance-builds` and retrieve it with `GET /performance-builds/<id>`. Use the existing payload fields and contracts; expect 201, 200, 201 and 200 respectively. Run the existing CRUD/security regression checks as well. Record the surviving resource ID and retain the token privately. Remove and recreate the stack without deleting its volume:
+
+```sh
+docker compose --env-file ~/.gti-compose.env down
+docker compose --env-file ~/.gti-compose.env up -d --wait
+docker compose --env-file ~/.gti-compose.env exec -T web flask --app gti_performance:create_app db upgrade
+```
+
+Wait for `/health`, then retrieve the same resource using the original token (or log in again if expired); confirm the same data and owner. The named `postgres_data` volume persists independently of containers. For normal shutdown use `docker compose --env-file ~/.gti-compose.env down`. Do not use `down -v` unless intentionally deleting that project's database. No hosted deployment is included.
