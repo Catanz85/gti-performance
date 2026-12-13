@@ -255,3 +255,37 @@ def list_performance_builds():
         ), 500
 
     return jsonify(performance_builds=response), 200
+
+@performance.get("/performance-builds/<int:build_id>")
+@require_auth
+def get_performance_build(build_id):
+    """Return a single performance build owned by the caller."""
+    try:
+        build = db.session.scalar(
+            select(PerformanceBuild).where(
+                PerformanceBuild.id == build_id,
+                PerformanceBuild.user_id == g.user_id,
+            )
+        )
+
+        if build is None:
+            return jsonify(
+                code="build_not_found",
+                message="Performance build not found.",
+            ), 404
+
+        response = _serialize_performance_build(build)
+
+    except SQLAlchemyError:
+        db.session.rollback()
+
+        current_app.logger.error(
+            "Unable to retrieve performance build."
+        )
+
+        return jsonify(
+            code="database_error",
+            message="Unable to retrieve performance build.",
+        ), 500
+
+    return jsonify(response), 200
