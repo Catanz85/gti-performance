@@ -58,3 +58,24 @@ The qualification covers the targeted assessment
 requirements and related authorization behavior.
 It is not a replacement for a complete application
 regression test suite.
+
+## Independent Clean-Clone Qualification
+
+Qualified commit:
+482953666d8d48cc39b2842298daba256b3418e8
+
+- Independent Git clone: PASS
+- Newly generated environment credentials: PASS
+- Docker Compose configuration: PASS
+- Uncached Docker dependency installation: PASS
+- Documented startup command: PASS
+- Fresh PostgreSQL database: PASS
+- Alembic migration head: PASS
+- Live HTTP acceptance: 35/35
+- Clean source verification: PASS
+
+Combined results: 70 successful assertion executions
+across two isolated PostgreSQL-backed environments.
+
+The clean-clone qualification was performed against
+the committed local remediation branch.
