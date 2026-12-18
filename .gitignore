@@ -7,3 +7,7 @@ instance/
 .DS_Store
 
 .vscode/
+
+# Local environment configurations
+.env.*
+!.env.example

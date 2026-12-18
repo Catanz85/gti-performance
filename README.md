@@ -1,331 +1,213 @@
 # GTI Performance
 
-## Project Overview
+A Flask REST API for managing user-owned MK3 Volkswagen
+GTI VR6 performance builds.
 
-GTI Performance is a standalone Flask application focused
-on managing MK3 Volkswagen GTI VR6 performance build data.
+## Implemented Features
 
-The initial reference vehicle is a 1996 MK3 GTI with a
-2.8-liter 12-valve AAA VR6 engine.
+- User registration and password hashing
+- JWT authentication and user profiles
+- Role-based administrator authorization
+- User-owned performance build CRUD
+- Ownership-scoped pagination
+- Request validation and structured JSON errors
+- SQLAlchemy relationships and foreign keys
+- Alembic database migrations
+- Docker Compose deployment with PostgreSQL
 
-The current application implements an application factory,
-environment-driven configuration, SQLAlchemy modeling,
-database migrations, persistent storage, and a build-summary
-endpoint.
+## Quick Start
 
-The planned capstone will extend this foundation to support
-user-owned performance builds. Authentication and full CRUD
-operations have not yet been implemented.
+Requirements: Git, Docker with Docker Compose, and Python 3.
+
+### 1. Clone the repository
+
+    git clone https://github.com/Catanz85/gti-performance.git
+    cd gti-performance
+
+### 2. Generate local environment credentials
+
+    python3 scripts/setup_compose_env.py
+
+The script generates a private .env file with random
+application, JWT, and PostgreSQL credentials.
+
+Existing environment files are never overwritten.
+See .env.example for the configuration variables.
+
+To select an alternative host port, use:
+
+    python3 scripts/setup_compose_env.py --port 18080
+
+Ensure previously exported environment variables do not
+override the generated Compose configuration.
+
+### 3. Start Docker Compose
+
+    docker compose up -d --build
+
+PostgreSQL starts first and must pass its health check.
+The web container applies Alembic migrations before
+starting Gunicorn.
+
+### 4. Verify application readiness
+
+    docker compose ps
+    curl -i http://127.0.0.1:8000/health
+
+Expected HTTP status: 200.
+
+Expected JSON response:
+
+    {"status":"ok"}
+
+Adjust the URL when using an alternative host port.
+Allow time for database initialization and migrations.
+
+### 5. Stop the application
+
+    docker compose down
+
+The PostgreSQL named volume is retained.
+
+## API Reference
+
+| Method | Endpoint | Access |
+|---|---|---|
+| GET | /health | Public |
+| POST | /users | Public |
+| POST | /users/login | Public |
+| GET | /users/me | Authenticated |
+| PATCH | /users/me | Authenticated |
+| GET | /build-summary | Authenticated |
+| POST | /performance-builds | Authenticated |
+| GET | /performance-builds | Authenticated |
+| GET | /performance-builds/{id} | Owner |
+| PATCH | /performance-builds/{id} | Owner |
+| DELETE | /performance-builds/{id} | Owner |
+| GET | /admin/status | Administrator |
+
+### Registration and Login
+
+POST /users and POST /users/login accept JSON containing
+exactly email and password.
+
+Successful registration returns HTTP 201.
+Successful login returns HTTP 200 and access_token.
+
+Protected endpoints require the following HTTP header:
+
+    Authorization: Bearer YOUR_ACCESS_TOKEN
+
+### Create a Performance Build
+
+Send an authenticated POST request to /performance-builds
+with a JSON payload such as:
+
+    {
+      "build_name": "MK3 VR6 Example",
+      "model_year": 1996,
+      "engine_code": "AAA",
+      "displacement_liters": 2.8,
+      "aspiration": "Naturally aspirated",
+      "horsepower": 174,
+      "torque_lb_ft": 173
+    }
+
+Successful creation returns HTTP 201 with the record ID
+and authenticated owner's user ID.
+
+### Retrieve a Performance Build
+
+Send an authenticated GET request to:
+
+    /performance-builds/{id}
+
+Replace the ID with the value returned during creation.
+Successful retrieval by the owner returns HTTP 200.
+
+### Ownership Protection
+
+The server determines ownership using the authenticated
+user identity. Clients cannot supply ownership fields.
+
+Individual record retrieval and collection queries are
+scoped to the authenticated owner.
+
+An authenticated user attempting to retrieve another
+user's existing record receives HTTP 404:
+
+    {
+      "code": "build_not_found",
+      "message": "Performance build not found."
+    }
 
 ## Technology Stack
 
-- Python 3.13.5 (Python 3.10 or newer required)
-- Flask
-- Flask-SQLAlchemy
-- Flask-Migrate
-- Alembic
-- SQLite
-- python-dotenv
-- PyJWT (installed for future authentication functionality)
-- Git
+Python 3.13, Flask, SQLAlchemy, Flask-Migrate, Alembic,
+PostgreSQL 16, SQLite, PyJWT, Gunicorn and Docker Compose.
 
-## Project Architecture
+## Project Structure
 
-- gti_performance/__init__.py: Application factory
-- gti_performance/settings.py: Configuration management
-- gti_performance/extensions.py: Extension definitions
-- gti_performance/builds.py: PerformanceBuild model
-- gti_performance/performance.py: Blueprint and endpoint
+- gti_performance/: Application source
 - migrations/: Database migration history
-- run.py: Application entry point
-- requirements.txt: Dependency declaration
-- .env.example: Environment configuration template
+- scripts/: Local environment setup utilities
+- Dockerfile: Application container definition
+- compose.yaml: Web and PostgreSQL configuration
+- ENGINEERING_EVIDENCE.md: Historical verification evidence
 
-## Installation
+## Data Persistence
 
-Clone the repository and enter the project directory:
+The PostgreSQL named volume retains data across container
+restarts and normal Docker Compose shutdowns.
 
-```bash
-git clone https://github.com/Catanz85/gti-performance.git
-cd gti-performance
-```
+Existing SQLite databases are not imported automatically.
 
-Create and activate an isolated Python environment:
+## Security and Deployment
 
-```bash
-python3 -m venv .venv
-source .venv/bin/activate
-```
+The Compose web port is bound to the local loopback
+interface. PostgreSQL is reachable on the internal
+Compose network.
 
-Install the pinned dependencies:
+Never commit generated environment files or credentials.
 
-```bash
-python -m pip install -r requirements.txt
-python -m pip check
-```
+The local Compose stack is intended for development and
+acceptance testing. Public hosting requires additional
+deployment and operational safeguards.
 
-Complete the environment configuration below before running
-migration or application startup commands.
+## Hosted Deployment
 
-## Environment Configuration
+The Docker image runs migrations before Gunicorn starts.
+Use a single web instance for this release and configure
+the hosting environment with SECRET_KEY, JWT_SECRET,
+JWT_SECRET_KEY, DATABASE_URL, APP_CONFIG=production
+and the provider-assigned PORT.
 
-Create a private local environment file from the safe template:
+Use /health as the host health-check endpoint.
 
-```bash
-cp .env.example .env
-```
+## Automated Acceptance Verification
 
-Generate independent random secrets for SECRET_KEY and
-JWT_SECRET. The following command can be run separately
-for each secret:
+With Docker Compose running and the health endpoint ready,
+execute:
 
-```bash
-python -c "import secrets; print(secrets.token_hex(32))"
-```
+    python3 scripts/verify_acceptance.py
 
-Insert the generated values into the local .env file.
-Do not publish or commit these values.
+For an alternative host port:
 
-| Variable | Purpose |
-|---|---|
-| APP_CONFIG | Selects development, testing, or production |
-| SECRET_KEY | Private Flask application secret |
-| JWT_SECRET | Private secret reserved for future JWT functionality |
-| DATABASE_URL | Environment-controlled SQLAlchemy database URI |
-| TEST_DATABASE_URI | Optional explicit testing database override |
-| APP_PORT | Local application port, default 5060 |
+    python3 scripts/verify_acceptance.py --base-url http://127.0.0.1:18080
 
-The .env.example file contains safe placeholders and local
-SQLite URI examples.
+The verifier uses Python's standard library and real HTTP
+requests against the running application.
 
-The real .env file is excluded from Git. Local secrets
-must never be included in source code or engineering evidence.
+It creates two synthetic user accounts and a performance
+build, verifies authentication and record ownership,
+and checks that the second user cannot retrieve the
+first user's existing record.
 
-A SQLite URI such as sqlite:///dev.db resolves relative to
-the Flask application instance directory.
+It also checks validation, unauthenticated access,
+collection isolation, and JSON response contracts.
 
-## Application Factory
+Run this verifier against a local acceptance database.
+Synthetic test records remain in the database.
 
-The application is created using:
-
-    create_app("development")
-    create_app("testing")
-
-Configuration is loaded before database-dependent
-extensions are initialized.
-
-The model is imported before migration initialization,
-and the performance blueprint is registered in the factory.
-
-Invalid configuration names and missing required environment
-variables produce explicit errors.
-
-## Configuration Environments
-
-The application provides three configuration classes.
-
-| Configuration | Debug | Testing | Database selection |
-|---|---|---|---|
-| DevelopmentConfig | True | False | DATABASE_URL, otherwise sqlite:///dev.db |
-| TestingConfig | False | True | TEST_DATABASE_URI when provided, otherwise required DATABASE_URL |
-| ProductionConfig | False | False | Required DATABASE_URL |
-
-Both SECRET_KEY and JWT_SECRET are required in all environments.
-
-Development uses sqlite:///dev.db only when DATABASE_URL
-is absent or empty.
-
-Testing supports an explicit database override to preserve
-database isolation. Tests should always use an isolated
-database configuration.
-
-Testing and production do not silently adopt the development
-fallback.
-
-The factory loads environment variables before creating the
-selected configuration instance. Configuration is applied
-before database extensions are initialized.
-
-Select a configuration explicitly:
-
-```python
-create_app("development")
-create_app("testing")
-create_app("production")
-```
-
-Unknown configuration names and missing required environment
-variables cause explicit failures.
-
-ProductionConfig provides configuration selection only.
-It does not imply that the application is deployed or
-production-ready.
-
-## Database Model
-
-The PerformanceBuild model contains:
-
-- id
-- build_name
-- model_year
-- engine_code
-- displacement_liters
-- aspiration
-- horsepower
-- torque_lb_ft
-- created_at
-
-The model includes a generated primary key, required fields,
-and check constraints for meaningful build names and positive
-displacement, horsepower, and torque values.
-
-## Database Migrations
-
-The existing database schema is managed using Flask-Migrate
-and Alembic.
-
-The repository already contains the initial migration.
-Do not initialize a second migration directory.
-
-After installing dependencies and configuring .env, prepare
-the local development database:
-
-```bash
-export APP_CONFIG=development
-python -m flask --app run db upgrade
-```
-
-Verify the applied migration:
-
-```bash
-python -m flask --app run db current
-python -m flask --app run db heads
-python -m flask --app run db check
-```
-
-Initial migration revision:
-
-    db94bf7635a5
-
-For a fresh checkout, use the committed migration rather
-than generating a duplicate migration.
-
-Database tables are created through migrations rather than
-manual table creation or db.create_all().
-
-Local SQLite files are excluded from version control.
-A fresh migrated database does not contain the original
-developer's reference build records.
-
-## Application Startup
-
-After completing installation, environment configuration,
-and database migration preparation:
-
-```bash
-export APP_CONFIG=development
-python run.py
-```
-
-Default local address:
-
-    http://127.0.0.1:5060
-
-The port can be changed through APP_PORT in the environment.
-
-For a local verification run without the interactive debugger
-or automatic reloader, use:
-
-```bash
-python -m flask --app 'gti_performance:create_app("development")' run --host 127.0.0.1 --port 5060 --no-reload --no-debugger
-```
-
-Stop the development server with Ctrl+C when verification
-is complete.
-
-## Endpoint Verification
-
-    curl -i http://127.0.0.1:5060/build-summary
-
-The endpoint returns JSON describing the application,
-active configuration, database connectivity, and build count.
-
-Expected HTTP status:
-
-    200 OK
-
-Example response from the development database:
-
-    {
-      "application": "GTI Performance",
-      "build_count": 1,
-      "configuration": "development",
-      "database": "connected",
-      "platform": "MK3 GTI VR6",
-      "status": "operational"
-    }
-
-A newly migrated database without seed data returns a
-build_count of 0.
-
-Database operation failures return HTTP 503.
-
-## Development Reference Build
-
-The local development database contains one illustrative build:
-
-- Build: Project MK3 VR6
-- Model year: 1996
-- Engine code: AAA
-- Displacement: 2.8 liters
-- Aspiration: Naturally aspirated
-- Horsepower: 172
-- Torque: 173 lb-ft
-
-These performance values are illustrative seed data,
-not independently measured dyno results.
-
-The reference build was inserted through SQLAlchemy.
-The local database is intentionally excluded from Git.
-
-## Runtime Verification Results
-
-- HTTP status: 200 OK
-- Database: Connected
-- Application status: Operational
-- Stored build count: 1
-- Observed local response time: 0.002350 seconds
-- Applied migration: db94bf7635a5
-- Schema drift: None detected by Alembic
-
-The response time represents one observed local request,
-not a production benchmark.
-
-## Known Limitations
-
-The current application is intentionally limited to its
-verified foundation.
-
-The project does not yet implement:
-
-- User registration or login
-- Password hashing
-- JWT issuance or authentication enforcement
-- Authorization or user-owned build access
-- Full CRUD endpoints
-- Relationships or foreign keys
-- Async processing
-- Caching or rate limiting
-- External API integrations
-- A complete automated application test suite
-- Production deployment infrastructure
-
-PyJWT and environment-controlled JWT_SECRET configuration
-are available, but authentication behavior is not implemented.
-
-SQLite does not enforce VARCHAR length limits solely through
-the declared column type. Additional input validation will
-be appropriate when write endpoints are introduced.
-
-Existing engineering verification results describe the
-application state at the time those checks were executed.
+See REMEDIATION_EVIDENCE.md for recorded qualification
+results.

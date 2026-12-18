@@ -42,6 +42,15 @@ class PerformanceBuild(db.Model):
         default=lambda: datetime.now(timezone.utc),
     )
 
+    user_id = db.Column(
+        db.Integer,
+        db.ForeignKey(
+            "users.id",
+            name="fk_performance_builds_user_id",
+        ),
+        nullable=False,
+    )
+
     __table_args__ = (
         db.CheckConstraint(
             "length(trim(build_name)) > 0",
@@ -59,4 +68,9 @@ class PerformanceBuild(db.Model):
             "torque_lb_ft > 0",
             name="ck_positive_torque",
         ),
+    )
+
+    user = db.relationship(
+        "User",
+        back_populates="performance_builds",
     )
